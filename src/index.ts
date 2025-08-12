@@ -4,9 +4,9 @@
 // transaction, the shapes of tables are normalized to be rectangular
 // and not contain overlapping cells.
 
-import { Plugin } from 'prosemirror-state';
+import { Plugin, TextSelection } from 'prosemirror-state';
 
-import { drawCellSelection, normalizeSelection } from './cellselection';
+import { drawCellSelection, expandTextSelectionAcrossTable, normalizeSelection } from './cellselection';
 import { fixTables, fixTablesKey } from './fixtables';
 import {
   handleKeyDown,
@@ -14,7 +14,8 @@ import {
   handlePaste,
   handleTripleClick,
 } from './input';
-import { tableEditingKey } from './util';
+import { isInTable, tableEditingKey } from './util';
+import { EditorView } from 'prosemirror-view';
 
 export { CellBookmark, CellSelection } from './cellselection';
 export type { CellSelectionJSON } from './cellselection';
@@ -135,10 +136,12 @@ export function tableEditing({
       handlePaste,
     },
 
-    appendTransaction(_, oldState, state) {
+    appendTransaction(transactions, oldState, state) {
+      const mouseUp = transactions.some(t => t.getMeta("up") && t.getMeta("up") === "up")
       return normalizeSelection(
         state,
-        fixTables(state, oldState),
+        fixTables(transactions, state, oldState),
+        mouseUp,
         allowTableNodeSelection,
       );
     },

@@ -198,6 +198,12 @@ export function handleMouseDown(
     startEvent.preventDefault();
   } else if (!startDOMCell) {
     // Not in a cell, let the default behavior happen.
+    const stopOuter = () => {
+      view.root.removeEventListener('mouseup', stopOuter);
+      view.dispatch(view.state.tr.setMeta("up", "up"))
+    }
+
+    view.root.addEventListener('mouseup', stopOuter);
     return;
   }
 

@@ -7,7 +7,7 @@ import { Node } from 'prosemirror-model';
 import { EditorState, PluginKey, Transaction } from 'prosemirror-state';
 import { tableNodeTypes, TableRole } from './schema';
 import { TableMap } from './tablemap';
-import { CellAttrs, removeColSpan } from './util';
+import { CellAttrs, isInTable, isNodeEmpty, removeColSpan } from './util';
 
 /**
  * @public
@@ -56,13 +56,35 @@ function changedDescendants(
  * @public
  */
 export function fixTables(
+  transactions: readonly Transaction[],
   state: EditorState,
   oldState?: EditorState,
 ): Transaction | undefined {
+  if (!state) return;
   let tr: Transaction | undefined;
+
+  if (Array.isArray(transactions)) {
+    const drop = transactions.filter(t =>  t.getMeta("uiEvent") === "drop")
+    if (drop.length > 0) {
+      const maybeEmptyParagraph = state.selection.$anchor.parent
+      const maybeTable = state.doc.resolve(Math.min(state.selection.anchor + 2, state.doc.content.size)).parent
+
+      if (
+        (maybeEmptyParagraph && isNodeEmpty(maybeEmptyParagraph)) && (maybeTable && maybeTable.type.name === "table")
+      ) {
+        tr = (tr || state.tr).delete(state.selection.anchor - 1, state.selection.anchor + 2)
+      }
+    }
+  }
+
   const check = (node: Node, pos: number) => {
-    if (node.type.spec.tableRole == 'table')
-      tr = fixTable(state, node, pos, tr);
+    if (node.type.spec.tableRole == 'table') {
+      if (isNodeEmpty(state.doc) && node.content.content.length === 1) {
+        tr = (tr || state.tr).replaceRangeWith(0, state.doc.content.size, state.schema.node("paragraph"))
+      } else {
+        tr = fixTable(state, node, pos, tr);
+      }
+    }
   };
   if (!oldState) state.doc.descendants(check);
   else if (oldState.doc != state.doc)
