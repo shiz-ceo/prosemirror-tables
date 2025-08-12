@@ -4,19 +4,12 @@
 // actually get such selections when you select across cells).
 
 import { Fragment, Node, ResolvedPos, Slice } from 'prosemirror-model';
-import {
-  EditorState,
-  NodeSelection,
-  Selection,
-  SelectionRange,
-  TextSelection,
-  Transaction,
-} from 'prosemirror-state';
+import { EditorState, NodeSelection, Selection, SelectionRange, TextSelection, Transaction, } from 'prosemirror-state';
 import { Decoration, DecorationSet, DecorationSource } from 'prosemirror-view';
 
 import { Mappable } from 'prosemirror-transform';
 import { TableMap } from './tablemap';
-import { CellAttrs, inSameTable, pointsAtCell, removeColSpan } from './util';
+import { CellAttrs, inSameTable, isInTable, pointsAtCell, removeColSpan } from './util';
 
 /**
  * @public
@@ -439,6 +432,7 @@ function isTextSelectionAcrossCells({ $from, $to }: TextSelection) {
 export function normalizeSelection(
   state: EditorState,
   tr: Transaction | undefined,
+  mouseUp: boolean,
   allowTableNodeSelection: boolean,
 ): Transaction | undefined {
   const sel = (tr || state).selection;
@@ -462,6 +456,34 @@ export function normalizeSelection(
   } else if (sel instanceof TextSelection && isTextSelectionAcrossCells(sel)) {
     normalize = TextSelection.create(doc, sel.$from.start(), sel.$from.end());
   }
-  if (normalize) (tr || (tr = state.tr)).setSelection(normalize);
+  else if (sel instanceof TextSelection && mouseUp) {
+    if (isInTable(state)) {
+      let headTableStart = -1;
+      let headTableEnd = -1;
+
+      const selection = state.selection;
+
+      for (let i = selection.$head.depth; i > 0; i--) {
+        const node = selection.$head.node(i);
+        if (node.type.spec.tableRole === 'table') {
+          headTableStart = selection.$head.start(i);
+          headTableEnd = selection.$head.end(i);
+          break;
+        }
+      }
+
+      // head is in a table
+      if (headTableStart !== headTableEnd) {
+        // anchor isn't inside this table
+        if (selection.$anchor.pos < headTableStart || selection.$anchor.pos > headTableEnd) {
+
+          normalize = selection.$anchor.pos < selection.$head.pos
+            ? TextSelection.between(selection.$anchor, state.doc.resolve(headTableStart), 1)
+            : TextSelection.between(state.doc.resolve(headTableEnd), selection.$anchor, -1)
+        }
+      }
+    }
+  }
+  if (normalize) (tr || (tr = state.tr)).setSelection(normalize).scrollIntoView();
   return tr;
 }
